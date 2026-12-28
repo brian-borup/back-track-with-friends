@@ -1,6 +1,6 @@
 # Back Track with friends
 
-A version of [Back Track](https://github.com/brian-borup/back-track) being built for playing one game across several phones. **Joining from other phones isn't built yet:** for now it plays exactly like the original, on a single phone.
+A version of [Back Track](https://github.com/brian-borup/back-track) for playing one game across several phones. One person creates a game, everyone else joins with its code, and the music plays on that person's phone. It can still be played on a single phone.
 
 A Progressive Web App musical party game: a chart topper plays and everyone guesses what year it came out.
 
@@ -35,6 +35,12 @@ The app icon and all the art in the app are drawn in `tools/art/art.html`. After
 ```
 pwsh tools/art/render.ps1
 ```
+
+## Several phones
+
+The phone that creates a game runs it, and shares each change through a free [Firebase](https://firebase.google.com) Realtime Database. The other phones send back their players' answers. `friends.js` has the shared game and `net.js` talks to Firebase. The settings in `net.js` only identify the project and aren't secret.
+
+What each phone may read and write is set by `database.rules.json`. After changing it, paste it into the Firebase console under **Realtime Database → Rules** and publish it: it isn't deployed with the app. A finished game's data stays until its host leaves, or until its code is used again a day or more later.
 
 ## Developing
 

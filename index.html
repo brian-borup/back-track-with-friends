@@ -29,14 +29,50 @@
 
       <div class="card">
         <h2>Players</h2>
-        <ul id="playerList" class="player-list"></ul>
-        <form id="addPlayerForm" class="add-row">
-          <input id="newPlayer" type="text" maxlength="20" placeholder="Add a player" aria-label="Player name" autocomplete="off" enterkeyhint="done">
-          <button class="secondary" type="submit">Add</button>
-        </form>
+        <div id="whereSwitch" class="segmented wide" role="group" aria-label="How many phones">
+          <button type="button" data-where="many">Everyone's phone</button>
+          <button type="button" data-where="one">Just this phone</button>
+        </div>
+
+        <!-- One phone, passed around -->
+        <div id="localPlayers" class="stack">
+          <ul id="playerList" class="player-list"></ul>
+          <form id="addPlayerForm" class="add-row">
+            <input id="newPlayer" type="text" maxlength="20" placeholder="Add a player" aria-label="Player name" autocomplete="off" enterkeyhint="done">
+            <button class="secondary" type="submit">Add</button>
+          </form>
+        </div>
+
+        <!-- Several phones: create or join a game -->
+        <div id="joinPanel" class="stack" hidden>
+          <button id="rejoinBtn" type="button" class="primary wide" hidden></button>
+          <input id="myName" type="text" maxlength="20" placeholder="Your name" aria-label="Your name" autocomplete="off" enterkeyhint="done">
+          <div id="createBox" class="stack">
+            <button id="createBtn" type="button" class="primary wide">Create a game</button>
+            <p class="help center">or join a friend's game</p>
+          </div>
+          <form id="joinForm" class="add-row">
+            <input id="joinCode" type="text" maxlength="4" placeholder="Code" aria-label="Game code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go">
+            <button class="secondary" type="submit">Join</button>
+          </form>
+        </div>
+
+        <!-- Several phones: waiting for everyone -->
+        <div id="lobby" class="stack lobby" hidden>
+          <p class="help">Game code</p>
+          <p id="lobbyCode" class="lobby-code"></p>
+          <div id="qr" class="qr" role="img" aria-label="QR code to join this game"></div>
+          <p id="lobbyNote" class="help"></p>
+          <ul id="lobbyPlayers" class="player-list"></ul>
+          <div class="sheet-row">
+            <button id="shareBtn" type="button" class="secondary">Share link</button>
+            <button id="leaveBtn" type="button" class="ghost">Leave game</button>
+          </div>
+        </div>
+        <p id="friendsStatus" class="help center" role="status"></p>
       </div>
 
-      <div class="card">
+      <div id="gameCard" class="card">
         <h2>Game</h2>
         <div class="segmented wide" role="group" aria-label="Game type">
           <button type="button" data-mode="timeline">Timeline</button>
@@ -49,7 +85,7 @@
         </div>
       </div>
 
-      <div class="card">
+      <div id="yearsCard" class="card">
         <h2>Years</h2>
         <div class="era">
           <label>From <select id="fromYear" aria-label="Earliest decade"></select></label>
@@ -104,6 +140,10 @@
           <p class="panel-title" id="missedTitle"></p>
           <ol id="missedList" class="timeline"></ol>
         </div>
+        <div id="minePanel" class="mine-panel" hidden>
+          <p class="panel-title">Your timeline</p>
+          <ol id="mineList" class="timeline"></ol>
+        </div>
       </div>
 
       <!-- Guess-the-year game: everyone writes a year -->
@@ -114,6 +154,8 @@
       <p id="resultLabel" class="result" hidden></p>
 
       <div class="actions">
+        <p id="roomNote" class="room-note" role="status"></p>
+        <button id="skipBtn" class="ghost wide" hidden></button>
         <button id="lockBtn" class="primary wide big" disabled>Lock it in</button>
         <button id="nextBtn" class="primary wide big" hidden>Next turn</button>
       </div>
@@ -131,6 +173,7 @@
     <main>
       <p class="help center">Tap a name to see their songs, then tap a song to hear it.</p>
       <ol id="standings" class="standings"></ol>
+      <p id="winNote" class="help center"></p>
       <button id="againBtn" class="primary wide big">Play again</button>
       <button id="newGameBtn" class="ghost wide">Change players or settings</button>
     </main>
@@ -143,6 +186,7 @@
       <div class="sheet-body">
         <p><strong>Timeline.</strong> Everyone starts with one song card showing its year. On your turn a mystery song plays. Tap where it fits in your timeline: before, between or after your cards. Get it right and you keep the card. The first to collect the target number of cards wins.</p>
         <p><strong>Guess the year.</strong> A song plays and everyone guesses the year it came out. Exact year scores 3 points, within 2 years scores 2, within 5 years scores 1. Most points after the last round wins.</p>
+        <p><strong>Everyone's phone.</strong> One person creates a game and the others join with its code. The music plays on that person's phone, so keep it open and near a speaker. Everyone answers on their own phone. To pass one phone around instead, choose <em>Just this phone</em>.</p>
         <p><strong>Music.</strong> Each song plays as a 30-second clip with the title hidden until the guesses are in. No account needed, just an internet connection.</p>
       </div>
       <button value="ok" class="primary wide">Got it</button>
@@ -152,17 +196,20 @@
   <!-- Are-you-sure prompt -->
   <dialog id="confirmDialog" class="sheet">
     <form method="dialog">
-      <p class="sheet-title">End this game?</p>
-      <p class="sheet-message">Scores and timelines will be lost.</p>
+      <p class="sheet-title" id="confirmTitle"></p>
+      <p class="sheet-message" id="confirmMessage"></p>
       <div class="sheet-row">
         <button value="cancel" class="primary">Keep playing</button>
-        <button value="ok" class="danger">End game</button>
+        <button value="ok" class="danger" id="confirmOk"></button>
       </div>
     </form>
   </dialog>
 
+  <p id="offline" class="offline" role="status" hidden>Reconnecting…</p>
+
   <audio id="audio" preload="auto"></audio>
   <script src="songs.js"></script>
   <script src="app.js"></script>
+  <script src="friends.js"></script>
 </body>
 </html>

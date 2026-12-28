@@ -2,6 +2,9 @@
 
 const STORAGE_KEY = 'back-track-friends:v1';
 
+// The game being shared with other phones, or null on one phone. See friends.js.
+let room = null;
+
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
 
@@ -36,6 +39,10 @@ const els = {
   playBtn: $('#playBtn'),
   progressBar: $('#progressBar'),
   playerNote: $('#playerNote'),
+  player: $('#player'),
+  skipBtn: $('#skipBtn'),
+  minePanel: $('#minePanel'),
+  mineList: $('#mineList'),
   timelinePanel: $('#timelinePanel'),
   timelineTitle: $('#timelineTitle'),
   timeline: $('#timeline'),
@@ -73,9 +80,10 @@ const MODE_HELP = {
   year: 'Everyone guesses the year of every song. Closest guesses score the most.',
 };
 // ---- State ----
-// settings: { players: [name], mode: 'timeline' | 'year', length: { timeline, year }, from, to }
+// settings: { where: 'one' | 'many', myName, players: [name], mode: 'timeline' | 'year', length: { timeline, year }, from, to }
 // game (while playing): {
-//   mode, target, players: [{ name, cards: [songIndex], score, missed,
+//   mode, target, n: counts songs played, room: code if shared,
+//   players: [{ id: only if shared, left, name, cards: [songIndex], score, missed,
 //     wrong: [songIndex], scored: [songIndex], guessed: { songIndex: year } }],
 //     (scored and guessed are for Guess the year)
 //   deck: [songIndex], turn, round, current: songIndex, minYear, maxYear,
@@ -84,7 +92,7 @@ const MODE_HELP = {
 
 function loadState() {
   const fresh = {
-    settings: { players: [], mode: 'timeline', length: { timeline: 8, year: 10 }, from: FIRST_DECADE, to: LAST_DECADE },
+    settings: { where: 'many', myName: '', players: [], mode: 'timeline', length: { timeline: 8, year: 10 }, from: FIRST_DECADE, to: LAST_DECADE },
     game: null,
   };
   try {
@@ -97,6 +105,8 @@ function loadState() {
 let state = loadState();
 
 function save() {
+  if (room && !room.host) return; // the host's phone keeps the game
+  if (room) publishSoon();
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch { /* storage full or unavailable; keep running in memory */ }
@@ -109,6 +119,9 @@ const shuffle = (list) => {
   }
   return list;
 };
+
+// Who's playing: names typed on this phone, or everyone in the shared game.
+const roster = () => (room ? room.players.map(({ id, name }) => ({ id, name })) : state.settings.players.map((name) => ({ name })));
 
 function songsInRange() {
   const { from, to } = state.settings;
@@ -152,6 +165,7 @@ const coversLoading = new Set();
 
 function setCover(i, url) {
   covers.set(i, url);
+  if (room && room.host) publishSoon();
   for (const el of $$(`.cover[data-song="${i}"]`)) showCover(el, url);
 }
 
@@ -425,14 +439,15 @@ function renderSetup() {
   const needed = neededSongs();
   els.songCount.textContent = `${count} songs from ${settings.from} to ${Math.min(settings.to + 9, LAST_YEAR)}.`
     + (count < needed ? ` That's not enough for this game; widen the years.` : '');
-  els.startBtn.disabled = settings.players.length === 0 || count < needed;
+  els.startBtn.disabled = roster().length === 0 || count < needed;
 
   els.resumeBtn.hidden = !(state.game && !state.game.over);
+  renderFriendsSetup();
 }
 
 function neededSongs() {
   const { settings } = state;
-  const players = Math.max(1, settings.players.length);
+  const players = Math.max(1, roster().length);
   return settings.mode === 'timeline' ? players * 2 : settings.length.year;
 }
 
@@ -484,8 +499,9 @@ function startGame() {
     mode: settings.mode,
     target: settings.length[settings.mode],
     // In the timeline game everyone starts with one card already face up.
-    players: settings.players.map((name) => ({ name, cards: settings.mode === 'timeline' ? [deck.pop()] : [], score: 0, missed: 0, wrong: [], scored: [], guessed: {} })),
+    players: roster().map((p) => ({ ...p, cards: settings.mode === 'timeline' ? [deck.pop()] : [], score: 0, missed: 0, wrong: [], scored: [], guessed: {} })),
     deck,
+    n: 1,
     turn: 0,
     round: 1,
     current: deck.pop(),
@@ -493,10 +509,17 @@ function startGame() {
     maxYear: Math.min(settings.to + 9, LAST_YEAR),
     phase: 'guess',
     slot: null,
-    guesses: settings.players.map(() => null),
+    guesses: roster().map(() => null),
     result: null,
     over: false,
   };
+  if (room) {
+    game.room = room.code;
+    // Count from the time, so answers to an earlier game's songs never match.
+    game.n = Date.now();
+    room.draft = null;
+    room.screen = 'play';
+  }
   state.game = game;
   save();
   show(els.playScreen);
@@ -512,8 +535,8 @@ const byYear = (a, b) => SONGS[a][0] - SONGS[b][0];
 function renderPlay() {
   const game = state.game;
   const current = game.players[game.turn];
-  const s = song(game.current);
   const revealed = game.phase === 'reveal';
+  const s = game.current === null ? null : song(game.current); // unknown to other phones until revealed
 
   // The last round starts with the turn after the one that reached the target.
   const lastRound = game.lastRound && game.players.length > 1
@@ -541,7 +564,8 @@ function renderPlay() {
   }));
 
   els.turnLabel.textContent = game.mode === 'timeline'
-    ? (game.players.length > 1 ? `${current.name}'s ${lastRound ? 'last turn' : 'turn'}` : 'Your turn')
+    ? (game.players.length > 1 && !(room && game.turn === mySeat()) ? `${current.name}'s ${lastRound ? 'last turn' : 'turn'}`
+      : `Your ${lastRound ? 'last turn' : 'turn'}`)
     : 'Everyone guess!';
 
   els.songCard.classList.toggle('revealed', revealed);
@@ -561,9 +585,16 @@ function renderPlay() {
     els.resultLabel.className = `result ${game.result.good ? 'good' : 'bad'}`;
   }
 
-  els.lockBtn.hidden = revealed;
+  // In a shared game each phone only answers for its own player, and the
+  // host's phone, which plays the music, moves everyone on.
+  els.player.hidden = !!room && !room.host;
+  els.lockBtn.hidden = revealed || (!!room && !myMove());
   els.lockBtn.disabled = !readyToLock(game);
-  els.nextBtn.hidden = !revealed;
+  els.nextBtn.hidden = !revealed || (!!room && !room.host);
+  fr.roomNote.textContent = room ? roomMessage() : '';
+  const skip = room ? skipLabel() : '';
+  els.skipBtn.hidden = !skip;
+  els.skipBtn.textContent = skip;
   els.nextBtn.textContent = isGameOver() ? 'See the winner' : 'Next turn';
 }
 
@@ -594,10 +625,11 @@ function cardItem(i, extraClass, note) {
 function renderTimeline(player, s, revealed) {
   const game = state.game;
   const cards = [...player.cards].sort(byYear);
-  els.timelineTitle.textContent = revealed
+  const watching = !!room && !revealed && !myMove(); // someone else is placing it
+  els.timelineTitle.textContent = revealed || watching
     ? `${player.name}'s timeline`
     : 'Where does this song fit?';
-  els.timeline.classList.toggle('locked', revealed);
+  els.timeline.classList.toggle('locked', revealed || watching);
 
   const items = [];
   if (revealed) {
@@ -634,16 +666,23 @@ function renderTimeline(player, s, revealed) {
   }
   els.timeline.replaceChildren(...items);
 
+  // On the other phones, your own timeline follows the one being played.
+  const mine = room && game.turn !== mySeat() && game.players[mySeat()];
+  els.minePanel.hidden = !mine;
+  els.mineList.replaceChildren(...(mine ? [...mine.cards].sort(byYear).map((i) => cardItem(i)) : []));
+
   // A song just placed wrongly is already shown in the timeline above, so it
   // joins this list from the next turn. Older saved games have no list.
   const wrong = (player.wrong || []).filter((i) => !(revealed && i === game.current)).sort(byYear);
   els.missedPanel.hidden = !wrong.length;
   els.missedTitle.textContent = `Missed songs (${wrong.length})`;
   els.missedList.replaceChildren(...wrong.map((i) => cardItem(i)));
-  loadCovers(game.players.flatMap((p) => [...p.cards, ...(p.wrong || [])]));
+  // In a shared game, the host's phone passes the covers on.
+  if (!room || room.host) loadCovers(game.players.flatMap((p) => [...p.cards, ...(p.wrong || [])]));
 }
 
 const points = (guess, year) => {
+  if (guess === null) return 0; // someone who never answered in a shared game
   const off = Math.abs(guess - year);
   return off === 0 ? 3 : off <= 2 ? 2 : off <= 5 ? 1 : 0;
 };
@@ -651,6 +690,7 @@ const points = (guess, year) => {
 // Timeline: a slot is chosen. Guess the year: everyone has entered a year.
 const readyToLock = (game) => (game.mode === 'timeline'
   ? game.slot !== null
+  : room ? room.draft !== null
   : game.guesses.every((g) => g !== null && g !== undefined));
 
 // Games saved before the year range was stored use the whole song list's range.
@@ -661,6 +701,18 @@ function renderGuesses(s, revealed) {
   const [minYear, maxYear] = yearRange(game);
   const clamp = (year) => Math.min(maxYear, Math.max(minYear, year));
   const middle = Math.round((minYear + maxYear) / 2);
+  // In a shared game you only type your own guess, kept as a draft until you
+  // lock it in. While you're typing, only the others' progress is redrawn.
+  const seat = room ? mySeat() : -1;
+  const typing = !!room && !revealed && myMove();
+  const guesses = room && !revealed ? { [seat]: room.draft } : game.guesses;
+  const progress = (i) => (game.players[i].left ? 'Left' : hasGuessed(i) ? 'Locked in' : 'Thinking…');
+  const drawn = typing ? String(game.n) : '';
+  if (typing && els.guessList.dataset.typing === drawn) {
+    for (const el of els.guessList.querySelectorAll('.progress-note')) el.textContent = progress(+el.dataset.seat);
+    return;
+  }
+  els.guessList.dataset.typing = drawn;
   els.guessList.replaceChildren(...game.players.map((p, i) => {
     const li = document.createElement('li');
     const name = document.createElement('span');
@@ -669,14 +721,24 @@ function renderGuesses(s, revealed) {
     li.append(name);
 
     if (revealed) {
-      const got = points(game.guesses[i], s.year);
+      const got = points(guesses[i], s.year);
       const verdict = document.createElement('span');
       verdict.className = `verdict ${got ? 'good' : 'bad'}`;
-      verdict.textContent = `${game.guesses[i]} · ${got ? `+${got}` : '0'}`;
+      verdict.textContent = `${guesses[i] ?? 'No guess'} · ${got ? `+${got}` : '0'}`;
       li.append(verdict);
       return li;
     }
+    if (room && !(typing && i === seat)) {
+      const note = document.createElement('span');
+      note.className = 'progress-note';
+      note.dataset.seat = i;
+      note.textContent = progress(i);
+      li.append(note);
+      return li;
+    }
 
+    const read = () => (room ? room.draft : game.guesses[i]) ?? null;
+    const write = (year) => { if (room) room.draft = year; else game.guesses[i] = year; };
     const stepper = document.createElement('div');
     stepper.className = 'stepper';
     const minus = document.createElement('button');
@@ -689,40 +751,39 @@ function renderGuesses(s, revealed) {
     input.min = minYear;
     input.max = maxYear;
     input.placeholder = 'Year';
-    input.value = game.guesses[i] ?? '';
+    input.value = read() ?? '';
     input.setAttribute('aria-label', `${p.name}'s guess, ${minYear} to ${maxYear}`);
     const plus = document.createElement('button');
     plus.type = 'button';
     plus.textContent = '+';
     plus.setAttribute('aria-label', `${p.name}: one year later`);
     const update = () => {
-      const g = game.guesses[i];
+      const g = read();
       minus.disabled = g !== null && g <= minYear;
       plus.disabled = g !== null && g >= maxYear;
       els.lockBtn.disabled = !readyToLock(game);
       save();
     };
     const set = (year) => {
-      game.guesses[i] = year === null ? null : clamp(year);
-      input.value = game.guesses[i] ?? '';
+      write(year === null ? null : clamp(year));
+      input.value = read() ?? '';
       update();
     };
     // From a blank guess, the buttons start in the middle of the range.
-    minus.addEventListener('click', () => set(game.guesses[i] === null ? middle : game.guesses[i] - 1));
-    plus.addEventListener('click', () => set(game.guesses[i] === null ? middle : game.guesses[i] + 1));
+    minus.addEventListener('click', () => set(read() === null ? middle : read() - 1));
+    plus.addEventListener('click', () => set(read() === null ? middle : read() + 1));
     // While typing, count a full four-digit year; tidy it into range on leaving the box.
     input.addEventListener('input', () => {
       const year = parseInt(input.value, 10);
-      game.guesses[i] = input.value.length >= 4 && Number.isFinite(year) ? clamp(year) : null;
+      write(input.value.length >= 4 && Number.isFinite(year) ? clamp(year) : null);
       update();
     });
     input.addEventListener('change', () => {
       const year = parseInt(input.value, 10);
       set(Number.isFinite(year) ? year : null);
     });
-    if (game.guesses[i] === undefined) game.guesses[i] = null;
-    minus.disabled = game.guesses[i] !== null && game.guesses[i] <= minYear;
-    plus.disabled = game.guesses[i] !== null && game.guesses[i] >= maxYear;
+    minus.disabled = read() !== null && read() <= minYear;
+    plus.disabled = read() !== null && read() >= maxYear;
     stepper.append(minus, input, plus);
     li.append(stepper);
     return li;
@@ -730,6 +791,15 @@ function renderGuesses(s, revealed) {
 }
 
 els.lockBtn.addEventListener('click', () => {
+  // Read any year still being typed before scoring.
+  const active = document.activeElement;
+  if (active && active.matches('.stepper input')) active.dispatchEvent(new Event('change'));
+  if (room) lockMine();
+  else lockIn();
+});
+
+// Score the song and reveal it.
+function lockIn() {
   const game = state.game;
   const s = song(game.current);
   if (game.mode === 'timeline') {
@@ -752,11 +822,9 @@ els.lockBtn.addEventListener('click', () => {
       if (game.lastRound.left) game.result.text = `Nailed it! ${player.name} has ${player.cards.length} cards. Everyone else gets one last turn.`;
     }
   } else {
-    // Read any year still being typed before scoring.
-    const active = document.activeElement;
-    if (active && active.matches('.stepper input')) active.dispatchEvent(new Event('change'));
     const scores = game.guesses.map((g) => points(g, s.year));
     game.players.forEach((p, i) => {
+      if (p.left) return;
       p.score += scores[i];
       if (!scores[i]) p.missed = (p.missed || 0) + 1;
       const list = scores[i] ? 'scored' : 'wrong';
@@ -778,7 +846,7 @@ els.lockBtn.addEventListener('click', () => {
   getMedia(revealed).then((m) => {
     if (state.game === game && game.current === revealed && game.phase === 'reveal' && m.art) showArt(m.art);
   }).catch(() => {});
-});
+}
 
 function isGameOver() {
   const game = state.game;
@@ -786,22 +854,31 @@ function isGameOver() {
   return game.round >= game.target || game.deck.length === 0;
 }
 
-els.nextBtn.addEventListener('click', () => {
+els.nextBtn.addEventListener('click', nextTurn);
+
+function finishGame() {
+  state.game.over = true;
+  save();
+  stopAudio();
+  renderWin();
+}
+
+function nextTurn() {
   const game = state.game;
-  if (isGameOver()) {
-    game.over = true;
-    save();
-    stopAudio();
-    renderWin();
-    return;
-  }
+  if (isGameOver()) { finishGame(); return; }
   if (game.mode === 'timeline') {
-    game.turn = (game.turn + 1) % game.players.length;
-    if (game.turn === 0) game.round++;
-    if (game.lastRound) game.lastRound.left--;
+    do {
+      game.turn = (game.turn + 1) % game.players.length;
+      if (game.turn === 0) game.round++;
+      if (game.lastRound) game.lastRound.left--;
+      // Pass over anyone who has left a shared game.
+    } while (game.players[game.turn].left && !isGameOver());
+    if (game.players[game.turn].left) { finishGame(); return; }
   } else {
     game.round++;
   }
+  game.n = (game.n || 0) + 1;
+  if (room) room.draft = null;
   game.current = game.deck.pop();
   game.phase = 'guess';
   game.slot = null;
@@ -812,11 +889,22 @@ els.nextBtn.addEventListener('click', () => {
   autoplay = true;
   loadCurrentSong();
   window.scrollTo(0, 0);
-});
+}
 
+// Every way of opening the prompt goes through here, so its wording fits.
+els.confirmDialog.showModal = function showModal() {
+  const guest = room && !room.host;
+  $('#confirmTitle').textContent = guest ? 'Leave this game?' : 'End this game?';
+  $('#confirmMessage').textContent = guest ? 'Everyone else can keep playing.'
+    : room ? 'It ends for everyone, and scores will be lost.' : 'Scores and timelines will be lost.';
+  $('#confirmOk').textContent = guest ? 'Leave game' : 'End game';
+  HTMLDialogElement.prototype.showModal.call(this);
+};
 els.quitBtn.addEventListener('click', () => els.confirmDialog.showModal());
 els.confirmDialog.addEventListener('close', () => {
   if (els.confirmDialog.returnValue !== 'ok') return;
+  els.confirmDialog.returnValue = '';
+  if (room) { leaveRoom(); return; }
   stopAudio();
   state.game = null;
   save();
@@ -908,11 +996,15 @@ function renderWin() {
     li.append(details);
     return li;
   }));
+  els.againBtn.hidden = !!room && !room.host;
+  els.newGameBtn.textContent = room && !room.host ? 'Leave game' : 'Change players or settings';
+  $('#winNote').textContent = room && !room.host ? `Waiting for ${room.hostName} to start another game.` : '';
   show(els.winScreen);
 }
 
 els.againBtn.addEventListener('click', startGame);
 els.newGameBtn.addEventListener('click', () => {
+  if (room && !room.host) { leaveRoom(); return; }
   state.game = null;
   save();
   renderSetup();
@@ -921,9 +1013,12 @@ els.newGameBtn.addEventListener('click', () => {
 
 // ---- Start up ----
 
-renderSetup();
-if (state.game && state.game.over) renderWin();
-else show(els.setupScreen);
+// Called at the end of friends.js, once everything is loaded.
+function startUp() {
+  renderSetup();
+  if (state.game && state.game.over && !state.game.room) renderWin();
+  else show(els.setupScreen);
+}
 
 // ---- Offline support ----
 

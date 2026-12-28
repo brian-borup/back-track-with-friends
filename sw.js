@@ -1,10 +1,12 @@
 // Bump this version whenever app files change so phones pick up the update.
-const CACHE = 'back-track-friends-v1';
+const CACHE = 'back-track-friends-v2';
 const FILES = [
   './',
   'index.html',
   'styles.css',
   'app.js',
+  'friends.js',
+  'net.js',
   'songs.js',
   'manifest.webmanifest',
   'icons/icon-192.png',
