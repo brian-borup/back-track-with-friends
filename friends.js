@@ -169,8 +169,8 @@ fr.rejoinBtn.addEventListener('click', () => {
 // Leaves the game on this phone. The host leaving ends it for everyone.
 function leaveRoom() {
   const { code, uid, host } = room;
+  closeRoom(''); // first, so this phone isn't told about its own leaving
   (host ? net.end(code) : net.leave(code, uid)).catch(() => {});
-  closeRoom('');
 }
 
 function closeRoom(message) {
