@@ -1,0 +1,460 @@
+/* Colours come from the neon art (tools/art/art.html). The app is always dark,
+   whatever the phone is set to, so it matches the art. */
+:root {
+  --bg: #120a24;
+  --surface: #1e1040;
+  --surface-2: #2e1a5c;
+  --text: #f7f0ff;
+  --muted: #b3a1dc;
+  --border: #46287f;
+  --primary: #2fd6ff;        /* the arrow's neon blue, for highlights */
+  --primary-text: #06182b;   /* dark navy reads well on the blue */
+  --link: #5fdcff;
+  --glow: 0 0 16px rgb(47 214 255 / 0.45);
+  --pink: #ff3d9a;           /* the sign's pink */
+  --pink-text: #2a0015;      /* dark plum reads well on the pink */
+  --pink-glow: 0 0 16px rgb(255 61 154 / 0.45);
+  --title-glow: 0 0 14px rgb(255 47 160 / 0.9), 0 0 34px rgb(255 47 160 / 0.5);
+  --accent: #ffb84d;         /* sunset orange for years and scores */
+  --sunset: linear-gradient(#ffd84a, #ff8a3c 55%, #ff4f9e);
+  --good: #3df5a5;
+  --bad: #ff5a6e;
+  --radius: 16px;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  min-height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+button, input, select { font: inherit; color: inherit; }
+
+button {
+  touch-action: manipulation;
+  cursor: pointer;
+  border: none;
+  border-radius: 12px;
+  padding: 12px 16px;
+  font-weight: 600;
+  background: var(--surface-2);
+  user-select: none;
+  -webkit-user-select: none;
+}
+button:active:not(:disabled) { transform: scale(0.97); }
+button:disabled { opacity: 0.45; cursor: default; }
+[hidden] { display: none !important; }
+
+.primary { background: var(--primary); color: var(--primary-text); }
+.primary:not(:disabled) { box-shadow: var(--glow); }
+.secondary { background: var(--surface-2); }
+.danger { background: var(--pink); color: var(--pink-text); box-shadow: var(--pink-glow); }
+.ghost { background: transparent; color: var(--link); }
+.wide { width: 100%; }
+.big { padding: 16px; font-size: 1.1rem; }
+.center { text-align: center; }
+
+main { padding: 0 16px 24px; max-width: 560px; margin: 0 auto; display: grid; gap: 14px; }
+
+/* Setup */
+/* The art's height follows the screen's, and its scenery fills the width: the
+   image is much wider than its middle, so phones simply crop the sides.
+   It reaches up behind the phone's status bar. */
+.hero {
+  margin: calc(-1 * env(safe-area-inset-top)) 0 14px;
+  padding: env(safe-area-inset-top) 0 12px;
+  background: linear-gradient(#12063a, var(--bg) 40%);
+  text-align: center;
+}
+.hero h1 { margin: 0; }
+.hero img {
+  display: block;
+  width: 100%;
+  height: clamp(160px, 27vh, 240px);
+  height: clamp(160px, 27svh, 240px);
+  object-fit: cover;
+}
+.tagline { margin: 0; color: var(--muted); }
+
+/* Wider than the art: keep it whole and fade its sides into the page. */
+@media (min-width: 760px) {
+  .hero img {
+    width: auto;
+    max-width: 100%;
+    margin: 0 auto;
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 20%, #000 80%, transparent);
+    mask-image: linear-gradient(to right, transparent, #000 20%, #000 80%, transparent);
+  }
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+}
+.card h2 { margin: 0; font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.help { margin: 0; color: var(--muted); font-size: 0.9rem; line-height: 1.4; }
+
+.player-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.player-list:empty::before { content: "Add at least one player."; color: var(--muted); font-size: 0.9rem; }
+.player-list li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 12px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-weight: 600;
+}
+.player-list button { padding: 8px 12px; background: transparent; color: var(--muted); border-radius: 999px; }
+
+.add-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+input[type="text"], input[type="number"], select {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 16px; /* prevents iOS zoom on focus */
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.segmented.wide { display: flex; }
+.segmented button {
+  flex: 1;
+  padding: 9px 6px;
+  border-radius: 9px;
+  white-space: nowrap;
+  background: transparent;
+  color: var(--muted);
+}
+.segmented button[aria-pressed="true"] { background: var(--primary); color: var(--primary-text); }
+
+.field { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.field-label { font-weight: 600; }
+.field .segmented button { padding: 9px 14px; }
+
+.era { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.era label { display: grid; gap: 6px; font-weight: 600; font-size: 0.9rem; color: var(--muted); }
+.era select { color: var(--text); font-weight: 600; }
+
+/* Turn */
+/* Night sky at the top, fading into the page */
+#playScreen {
+  margin-top: calc(-1 * env(safe-area-inset-top));
+  padding-top: env(safe-area-inset-top);
+  background: linear-gradient(#250c5e, var(--bg) 340px);
+}
+.topbar { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 0; }
+.topbar .ghost {
+  width: 40px;
+  height: 40px;
+  margin: 4px;
+  padding: 0;
+  border: 2px solid var(--pink);
+  border-radius: 50%;
+  color: var(--text);
+  box-shadow: var(--pink-glow);
+}
+.topbar-spacer { width: 48px; }
+.round-label { margin: 0; font-weight: 800; color: var(--link); font-size: 0.95rem; text-transform: uppercase; letter-spacing: 0.16em; }
+
+.scoreboard {
+  list-style: none;
+  margin: 0;
+  padding: 2px 0;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.scoreboard li {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--surface);
+  font-weight: 600;
+  font-size: 0.9rem;
+  border: 2px solid var(--border);
+}
+.scoreboard li.current { border-color: var(--primary); }
+.scoreboard .pts { color: var(--accent); font-variant-numeric: tabular-nums; }
+/* Same red as the outline on a wrongly placed song */
+.missed { color: var(--bad); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.turn-label { margin: 0; text-align: center; font-size: 1.6rem; font-weight: 800; letter-spacing: -0.01em; text-shadow: var(--title-glow); }
+
+/* A strip of the night scene */
+.song-card {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid #6a2fae;
+  border-radius: var(--radius);
+  background: #1c0846 url("icons/night.webp") center bottom / cover;
+  color: #f7f0ff;
+}
+.record {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  background: #0a0418 url("icons/disc.webp") center / cover;
+  box-shadow: 0 0 20px rgb(255 79 195 / 0.45);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.record img {
+  width: 62%;
+  height: 62%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.label-hole { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: #0a0418; }
+/* Backwards, of course */
+.record.playing { animation: spin 3s linear infinite; }
+@keyframes spin { to { transform: rotate(-360deg); } }
+
+.song-info { min-width: 0; }
+.song-info p { margin: 0; }
+.song-year {
+  width: fit-content;
+  background: var(--sunset);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 10px rgb(255 120 80 / 0.55));
+  font-size: 2.8rem;
+  font-weight: 800;
+  line-height: 1; font-variant-numeric: tabular-nums; }
+.song-title, .song-artist { text-shadow: 0 1px 6px #12063a, 0 0 2px #12063a; }
+.song-title { margin-top: 6px !important; font-weight: 700; font-size: 1.1rem; }
+.song-artist { color: #dccff5; }
+.song-card.revealed .song-year { animation: pop 0.4s ease-out; }
+@keyframes pop { 0% { transform: scale(0.6); opacity: 0; } 70% { transform: scale(1.12); } 100% { transform: scale(1); } }
+
+.player { display: grid; gap: 10px; justify-items: center; }
+.play-btn {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: var(--primary);
+  display: grid;
+  place-items: center;
+  box-shadow: var(--glow);
+}
+.icon-play {
+  width: 0;
+  height: 0;
+  margin-left: 6px;
+  border-style: solid;
+  border-width: 14px 0 14px 22px;
+  border-color: transparent transparent transparent var(--primary-text);
+}
+.play-btn.playing .icon-play {
+  width: 22px;
+  height: 26px;
+  margin: 0;
+  border: none;
+  border-left: 7px solid var(--primary-text);
+  border-right: 7px solid var(--primary-text);
+}
+.play-btn.loading { opacity: 0.6; }
+.progress { width: 100%; height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.progress span { display: block; height: 100%; width: 0; border-radius: 3px; background: linear-gradient(to right, #ff3d9a, #ff8a3c, #ffd84a); transition: width 0.25s linear; }
+
+.panel-title { margin: 4px 0 8px; font-weight: 700; color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; }
+
+/* Timeline: cards in year order with a slot between each */
+.timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.tl-card {
+  display: grid;
+  grid-template-columns: 52px 44px 1fr;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 13px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.tl-card .y { font-weight: 800; font-size: 1.2rem; color: var(--accent); font-variant-numeric: tabular-nums; }
+.tl-card .cover {
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  background: var(--surface-2) center / cover;
+}
+.tl-card .t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-card .a { color: var(--muted); font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-card.new { outline: 2px solid var(--good); animation: pop 0.4s ease-out; }
+.tl-card.wrong { outline: 2px solid var(--bad); opacity: 0.8; }
+/* Songs this player placed wrongly, listed under their timeline */
+.missed-panel { margin-top: 22px; }
+.missed-panel .panel-title { color: var(--bad); }
+.missed-panel .tl-card { border-color: var(--bad); }
+.slot {
+  width: 100%;
+  padding: 10px;
+  border-radius: 12px;
+  border: 2px dashed var(--border);
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.slot[aria-pressed="true"] { border-style: solid; border-color: var(--primary); background: rgb(47 214 255 / 0.14); color: var(--text); box-shadow: var(--glow); }
+.timeline.locked .slot { display: none; }
+
+/* Guess the year */
+.guess-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.guess-list li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px 9px 15px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.guess-list .name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stepper { display: flex; align-items: center; gap: 4px; }
+.stepper button { width: 40px; padding: 10px 0; }
+.stepper input {
+  width: 76px;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+}
+.stepper input::-webkit-outer-spin-button, .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.guess-list .verdict { font-weight: 700; font-variant-numeric: tabular-nums; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--muted); }
+
+.result { margin: 0; text-align: center; font-size: 1.2rem; font-weight: 800; }
+.result.good { color: var(--good); }
+.result.bad { color: var(--bad); }
+
+.actions { display: grid; gap: 10px; }
+
+/* During play, keep Lock it in / Next turn on screen however long the timeline gets. */
+#playScreen .actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: 0 -16px -24px;
+  padding: 20px 16px calc(16px + env(safe-area-inset-bottom));
+  background: linear-gradient(to bottom, transparent, var(--bg) 20px);
+}
+
+/* Winner */
+.hero .winner {
+  padding: 0 16px;
+  font-size: 2.2rem;
+  overflow-wrap: anywhere;
+  text-shadow: var(--title-glow);
+}
+.standings { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; text-align: left; }
+.standings > li { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.standings summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.standings summary::-webkit-details-marker { display: none; }
+/* An arrow that points down once the songs are showing */
+.standings summary::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 2px;
+  border: solid var(--link);
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+  transition: transform 0.2s;
+}
+.standings details[open] summary::before { transform: rotate(135deg); }
+.standings summary > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.player-songs { padding: 0 12px 14px; }
+.player-songs .panel-title { margin-top: 10px; }
+.player-songs .right { color: var(--good); }
+.player-songs .wrong { color: var(--bad); }
+.player-songs .tl-card { background: var(--bg); }
+/* Tap a card to hear it; while it plays, its cover becomes a stop button. */
+.tl-card.playable { cursor: pointer; user-select: none; -webkit-user-select: none; }
+.playable .cover { position: relative; padding: 0; overflow: hidden; }
+.playable.playing { border-color: var(--primary); box-shadow: var(--glow); }
+.playable.playing .cover::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgb(18 6 58 / 0.68);
+}
+.playable.playing .cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 16px;
+  height: 16px;
+  margin: auto;
+  border-radius: 3px;
+  background: var(--primary);
+  box-shadow: 0 0 10px rgb(47 214 255 / 0.8);
+}
+.standings > li:first-child { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.standings .pts { color: var(--accent); }
+.standing-scores { flex: none; display: flex; gap: 12px; align-items: baseline; }
+.standing-scores .missed { font-size: 0.85rem; }
+
+/* Bottom sheet */
+.sheet {
+  width: 100%;
+  max-width: 560px;
+  margin: auto auto 0;
+  padding: 20px 16px calc(16px + env(safe-area-inset-bottom));
+  border: none;
+  border-top: 2px solid var(--pink);
+  border-radius: 20px 20px 0 0;
+  background: var(--surface);
+  color: var(--text);
+}
+.sheet::backdrop { background: rgb(18 6 58 / 0.7); }
+.sheet form { display: grid; gap: 12px; }
+.sheet-title { margin: 0; font-size: 1.3rem; font-weight: 800; text-align: center; text-shadow: var(--title-glow); }
+.sheet-message { margin: 0 0 4px; text-align: center; color: var(--muted); line-height: 1.4; }
+.sheet-body p { margin: 0 0 10px; line-height: 1.45; }
+.sheet-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
