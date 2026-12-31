@@ -6,8 +6,7 @@
 // games/{CODE}: {
 //   host: uid, created: time,
 //   players: { uid: { name, joined } }     written by each player for themselves
-//   moves:   { uid: { n, slot | year } }   each player's answer to song number n,
-//                                          or n: 0 to ask for the song clips too
+//   moves:   { uid: { n, slot | year } }   each player's answer to song number n
 //   game: JSON text                        written only by the host's phone
 // }
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js';

@@ -303,6 +303,7 @@ els.playBtn.addEventListener('click', () => {
   if (!audio.getAttribute('src')) { skips = 0; loadCurrentSong(); return; }
   if (audio.paused) audio.play().catch(() => { els.playerNote.textContent = 'Tap play again to start the music.'; });
   else audio.pause();
+  if (room) room.pausedHere = audio.paused;
 });
 
 els.audio.addEventListener('play', () => {
@@ -329,6 +330,7 @@ els.audio.addEventListener('pause', () => {
   els.record.classList.remove('playing');
 });
 els.audio.addEventListener('timeupdate', () => {
+  if (els.audio.getAttribute('src') === SILENCE) return;
   const { currentTime, duration } = els.audio;
   els.progressBar.style.width = duration ? `${(currentTime / duration) * 100}%` : '0';
 });
@@ -520,7 +522,6 @@ function startGame() {
     game.room = room.code;
     // Count from the time, so answers to an earlier game's songs never match.
     game.n = Date.now();
-    game.clips = room.clips;
     room.draft = null;
     room.screen = 'play';
   }
@@ -1027,6 +1028,13 @@ function startUp() {
 // ---- Offline support ----
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  // When an update arrives, switch to it right away if nothing's going on, so
+  // phones in a shared game don't end up on different versions.
+  const updating = !!navigator.serviceWorker.controller; // not the first visit
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    const typing = document.activeElement && document.activeElement.matches('input, select');
+    if (updating && !room && !busy && !typing && !els.setupScreen.hidden) location.reload();
+  });
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').catch(() => { /* offline caching unavailable */ });
   });

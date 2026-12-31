@@ -92,13 +92,9 @@ function enter(code, uid, name, host) {
   const saved = savedRoom();
   room = {
     code, uid, name, host, players: [], hostName: '', draft: null, sent: 0, last: '', screen: '', stop: [],
-    // Whether this phone plays the music too, the clip it's playing, and which
-    // song it last asked for the clips on.
+    // Whether this phone plays the music too, and the clip it's playing.
     sound: !host && !!saved && saved.code === code && !!saved.sound,
     clip: '',
-    asked: null,
-    // On the host's phone: whether anyone has asked.
-    clips: host && !!(state.game && state.game.clips),
   };
   rememberRoom();
   if (!host) state = { ...state, game: null };
@@ -185,6 +181,7 @@ function leaveRoom() {
 function closeRoom(message) {
   if (!room) return;
   room.stop.forEach((stop) => stop());
+  clearTimeout(room.check);
   const wasHost = room.host;
   room = null;
   forgetRoom();
@@ -230,7 +227,7 @@ function publishSoon() {
 
 // The game as the other phones may see it: nothing about the mystery song or
 // anyone's guess until the reveal. The one exception is the address of its clip,
-// which doesn't name it, and is only shared once someone wants to hear it.
+// which doesn't name it, for phones that play the music too.
 function sharedGame(game) {
   const { deck, slot, guesses, current, room: code, ...rest } = game;
   const revealed = game.phase === 'reveal';
@@ -245,7 +242,8 @@ function sharedGame(game) {
     guesses: revealed ? guesses : null,
     done: game.players.map((_, i) => i).filter((i) => typeof guesses[i] === 'number'),
     deckLeft: deck.length,
-    clip: (game.clips && !game.over && (ready.get(current) || {}).preview) || '',
+    sharesClips: true, // versions before this didn't
+    clip: (!game.over && (ready.get(current) || {}).preview) || '',
     art, // so eight phones don't each have to ask Apple
   };
 }
@@ -259,13 +257,8 @@ function onRoom(node) {
     .map(([id, p]) => ({ id, name: p.name, joined: p.joined }))
     .sort((a, b) => (b.id === node.host) - (a.id === node.host) || a.joined - b.joined);
   room.hostName = (room.players.find((p) => p.id === node.host) || {}).name || 'the host';
-  if (room.host) {
-    shareClipsIfAsked(node.moves || {});
-    hostUpdate(node.moves || {});
-  } else {
-    guestUpdate(node.game);
-    if (room) askForClips();
-  }
+  if (room.host) hostUpdate(node.moves || {});
+  else guestUpdate(node.game);
   if (room && !els.setupScreen.hidden) renderSetup();
 }
 
@@ -336,6 +329,7 @@ function guestUpdate(text) {
   else if (!sameSong && game.phase === 'guess') window.scrollTo(0, 0);
   room.screen = 'play';
   renderPlay();
+  explainSilence();
   if (game.phase === 'reveal' && covers.get(game.current)) showArt(covers.get(game.current));
 }
 
@@ -343,40 +337,48 @@ function guestUpdate(text) {
 // For friends who aren't in the same room as the host. It's off to begin with,
 // because phones side by side never play quite in time.
 
-// Song numbers start from the time, so an answer to song 0 can only mean this.
-const WANTS_CLIPS = { n: 0, slot: 1 };
-
-function askForClips() {
-  const { game } = state;
-  if (!room.sound || (game && (game.clips || game.over))) return;
-  // It's sent the same way as an answer, so don't replace one still on its way.
-  if (game && room.sent === game.n && game.phase === 'guess' && !game.done.includes(mySeat())) return;
-  const n = game ? game.n : 0;
-  if (room.asked === n) return;
-  room.asked = n;
-  net.move(room.code, room.uid, WANTS_CLIPS).catch((e) => { console.error(e); if (room) room.asked = null; });
-}
-
-function shareClipsIfAsked(moves) {
-  if (Object.values(moves).some((m) => m.n === WANTS_CLIPS.n)) room.clips = true;
-  if (!room.clips || !state.game || state.game.clips) return;
-  state.game.clips = true;
-  save();
-}
-
 // Play the clip the host is playing, or stop for ''.
 function playShared(url) {
   room.shared = url;
   const clip = room.sound ? url : '';
   if (clip === room.clip) return;
   room.clip = clip;
+  room.pausedHere = false;
+  clearTimeout(room.check);
   if (!clip) { stopAudio(); return; }
   els.playerNote.textContent = '';
   els.audio.src = clip;
-  els.audio.play().catch((e) => {
-    // Being replaced by the next song isn't a problem.
-    if (e.name !== 'AbortError') els.playerNote.textContent = 'Tap play to hear the song.';
-  });
+  els.audio.play().catch((e) => { if (e.name !== 'AbortError') waitForTap(clip); });
+  // Some phones hold a song back without saying so.
+  room.check = setTimeout(() => {
+    if (els.audio.paused && !els.audio.currentTime) waitForTap(clip);
+  }, 1500);
+}
+
+// A phone can refuse to start a song that wasn't started by a tap. Then the
+// next tap anywhere starts it, such as choosing where the song goes.
+let blockedClip = '';
+function waitForTap(clip) {
+  if (!room || room.clip !== clip || room.pausedHere) return;
+  blockedClip = clip;
+  els.playerNote.textContent = 'Tap anywhere to hear this song.';
+}
+document.addEventListener('click', (e) => {
+  if (!blockedClip) return;
+  const clip = blockedClip;
+  blockedClip = '';
+  // The play button and the sound switch look after themselves.
+  if (e.target.closest('#playBtn, .sound-btn')) return;
+  if (!room || room.clip !== clip || !els.audio.paused) return;
+  els.audio.play().catch(() => waitForTap(clip));
+}, true);
+
+// Say why it's quiet if there's no song to play.
+function explainSilence() {
+  const { game } = state;
+  if (!room.sound || room.clip || !game || game.over) return;
+  els.playerNote.textContent = game.sharesClips ? 'Waiting for the song…'
+    : `No music yet: ${room.hostName}'s phone has an older version of the game. ${room.hostName} needs to close the app, open it again and go back to the game.`;
 }
 
 function sharedClipFailed() {
@@ -388,14 +390,13 @@ function sharedClipFailed() {
 for (const b of fr.soundBtns) {
   b.addEventListener('click', () => {
     room.sound = !room.sound;
-    room.asked = null;
     rememberRoom();
     if (room.sound) unlockAudio();
     playShared(room.shared || '');
     if (!room.sound) stopAudio();
-    askForClips();
     renderSoundButtons();
     if (state.game && !state.game.over) renderPlay();
+    explainSilence();
   });
 }
 
