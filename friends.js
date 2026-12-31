@@ -440,11 +440,24 @@ function lockMine() {
 
 const listNames = (names) => (names.length < 2 ? names[0] || '' : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 
+// Who places the next song.
+function nextUp() {
+  const { players, turn } = state.game;
+  for (let k = 1; k <= players.length; k++) {
+    const i = (turn + k) % players.length;
+    if (!players[i].left) return i === mySeat() ? 'You\'re next!' : `${players[i].name} is next.`;
+  }
+  return '';
+}
+
 // The line that tells you what everyone's waiting for.
 function roomMessage() {
   const game = state.game;
   const current = game.players[game.turn];
-  if (game.phase === 'reveal') return room.host ? '' : `Waiting for ${room.hostName} to go on.`;
+  if (game.phase === 'reveal') {
+    if (game.mode === 'timeline' && !isGameOver()) return nextUp();
+    return room.host ? '' : `Waiting for ${room.hostName} to go on.`;
+  }
   if (mySeat() < 0) return 'You\'ll be in the next game. For now, you can watch.';
   if (game.mode === 'timeline') {
     if (game.turn === mySeat()) return iAnswered() ? 'Locked in…' : '';
@@ -465,6 +478,8 @@ function skipLabel() {
   return iAnswered() ? `Reveal without ${listNames(waitingFor())}` : '';
 }
 els.skipBtn.addEventListener('click', () => {
+  // It appears where Next turn was, so don't take a late tap on that as a skip.
+  if (Date.now() - turnStarted < 1500) return;
   if (state.game.mode === 'timeline') nextTurn();
   else lockIn();
 });

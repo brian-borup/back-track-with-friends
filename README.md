@@ -10,7 +10,7 @@ On an iPhone, open that link in Safari, tap **Share → Add to Home Screen**. It
 
 ## Playing
 
-- **Timeline:** everyone starts with one song card showing its year. On your turn a mystery song plays and you tap where it fits in your timeline. Place it right and you keep the card. The first player to collect the target number of cards wins.
+- **Timeline:** everyone starts with one song card showing its year. On your turn a mystery song plays and you tap where it fits in your timeline. Place it right and you keep the card. The first player to collect the target number of cards wins. Across several phones, the next turn starts by itself a few seconds after each answer.
 - **Guess the year:** everyone guesses the year of each song. Exact scores 3, within 2 years scores 2, within 5 years scores 1. Most points after the last round wins.
 - Choose which decades to play from, from the 1950s to today.
 

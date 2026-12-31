@@ -233,12 +233,60 @@ input[type="text"], input[type="number"], select {
   font-size: 0.9rem;
   border: 2px solid var(--border);
 }
-.scoreboard li.current { border-color: var(--primary); }
+.scoreboard li.current { border-color: var(--primary); background: var(--surface-2); }
 .scoreboard .pts { color: var(--accent); font-variant-numeric: tabular-nums; }
 /* Same red as the outline on a wrongly placed song */
 .missed { color: var(--bad); font-weight: 600; font-variant-numeric: tabular-nums; }
 
 .turn-label { margin: 0; text-align: center; font-size: 1.6rem; font-weight: 800; letter-spacing: -0.01em; text-shadow: var(--title-glow); }
+
+/* Shared games: the phone whose turn it is gets a lit-up sign and a glowing
+   edge that stays put while scrolling. The others go quiet. */
+.my-turn .turn-label {
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  background: var(--sunset);
+  color: var(--pink-text);
+  font-size: 2rem;
+  text-shadow: none;
+  box-shadow: 0 0 24px rgb(255 79 158 / 0.7);
+}
+.my-turn::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  border: 5px solid var(--pink);
+  box-shadow: inset 0 0 32px rgb(255 61 154 / 0.75);
+  animation: edge-glow 1.6s ease-in-out infinite alternate;
+}
+@keyframes edge-glow { from { opacity: 0.55; } to { opacity: 1; } }
+.not-my-turn .turn-label { color: var(--muted); font-size: 1.2rem; font-weight: 600; text-shadow: none; }
+
+/* Fills the screen for a moment when your turn starts. Taps go through it. */
+.turn-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  margin: 0;
+  padding: 24px;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  pointer-events: none;
+  background: rgb(18 6 58 / 0.88);
+  font-size: clamp(3rem, 17vw, 6rem);
+  font-weight: 800;
+  line-height: 1.05;
+  text-shadow: var(--title-glow);
+  animation: turn-flash 1.6s ease-out forwards;
+}
+@keyframes turn-flash {
+  0% { opacity: 0; transform: scale(0.8); }
+  15%, 70% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
 
 /* A strip of the night scene */
 .song-card {
@@ -362,7 +410,6 @@ input[type="text"], input[type="number"], select {
   font-size: 0.9rem;
 }
 .slot[aria-pressed="true"] { border-style: solid; border-color: var(--primary); background: rgb(47 214 255 / 0.14); color: var(--text); box-shadow: var(--glow); }
-.timeline.locked .slot { display: none; }
 
 /* Guess the year */
 .guess-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
@@ -492,4 +539,5 @@ input[type="text"], input[type="number"], select {
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+  .turn-flash { display: none; } /* it relies on its animation to go away */
 }

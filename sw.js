@@ -1,5 +1,5 @@
 // Bump this version whenever app files change so phones pick up the update.
-const CACHE = 'back-track-friends-v5';
+const CACHE = 'back-track-friends-v6';
 const FILES = [
   './',
   'index.html',

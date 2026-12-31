@@ -30,6 +30,7 @@ const els = {
   roundLabel: $('#roundLabel'),
   scoreboard: $('#scoreboard'),
   turnLabel: $('#turnLabel'),
+  turnFlash: $('#turnFlash'),
   songCard: $('#songCard'),
   record: $('#record'),
   art: $('#art'),
@@ -537,6 +538,23 @@ function startGame() {
 
 const byYear = (a, b) => SONGS[a][0] - SONGS[b][0];
 
+// In a shared game, light up the phone of whoever has to answer.
+let flashedFor = 0; // the song this phone last announced a turn for
+function showMyTurn(game) {
+  const guessing = !!room && game.phase === 'guess';
+  const mine = guessing && myMove();
+  els.playScreen.classList.toggle('my-turn', mine);
+  els.playScreen.classList.toggle('not-my-turn', guessing && !mine);
+  if (!mine || game.mode !== 'timeline') { els.turnFlash.hidden = true; return; }
+  els.turnLabel.textContent += '!';
+  if (flashedFor === game.n) return;
+  flashedFor = game.n;
+  els.turnFlash.textContent = els.turnLabel.textContent;
+  els.turnFlash.hidden = false;
+  if (navigator.vibrate) navigator.vibrate([150, 80, 150]); // Android only
+}
+els.turnFlash.addEventListener('animationend', () => { els.turnFlash.hidden = true; });
+
 function renderPlay() {
   const game = state.game;
   const current = game.players[game.turn];
@@ -572,6 +590,7 @@ function renderPlay() {
     ? (game.players.length > 1 && !(room && game.turn === mySeat()) ? `${current.name}'s ${lastRound ? 'last turn' : 'turn'}`
       : `Your ${lastRound ? 'last turn' : 'turn'}`)
     : 'Everyone guess!';
+  showMyTurn(game);
 
   els.songCard.classList.toggle('revealed', revealed);
   els.songYear.textContent = revealed ? s.year : '?';
@@ -601,6 +620,7 @@ function renderPlay() {
   els.skipBtn.hidden = !skip;
   els.skipBtn.textContent = skip;
   els.nextBtn.textContent = isGameOver() ? 'See the winner' : 'Next turn';
+  moveOnSoon(game);
 }
 
 function cardItem(i, extraClass, note) {
@@ -634,7 +654,6 @@ function renderTimeline(player, s, revealed) {
   els.timelineTitle.textContent = revealed || watching
     ? `${player.name}'s timeline`
     : 'Where does this song fit?';
-  els.timeline.classList.toggle('locked', revealed || watching);
 
   const items = [];
   if (revealed) {
@@ -648,7 +667,7 @@ function renderTimeline(player, s, revealed) {
       // Two cards from the same year leave no gap between them: a song from
       // that year fits just as well before or after the pair.
       const sameYear = before !== undefined && after !== undefined && SONGS[before][0] === SONGS[after][0];
-      if (!sameYear) {
+      if (!sameYear && !watching) {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'slot';
@@ -868,8 +887,33 @@ function finishGame() {
   renderWin();
 }
 
+// In a shared Timeline game the next turn starts by itself, once everyone has
+// had a moment to see the answer. The host's phone keeps count, and its button
+// skips the wait. The winner still waits for a tap.
+const MOVE_ON_SECONDS = 6;
+let movingOn = null; // { n, left, timer }: the song being counted down
+let turnStarted = 0;
+function moveOnSoon(game) {
+  const due = () => !!room && room.host && state.game === game && !game.over
+    && game.mode === 'timeline' && game.phase === 'reveal' && !isGameOver();
+  if (movingOn && (movingOn.n !== game.n || !due())) { clearInterval(movingOn.timer); movingOn = null; }
+  if (!due()) return;
+  if (!movingOn) {
+    const count = movingOn = { n: game.n, left: MOVE_ON_SECONDS };
+    count.timer = setInterval(() => {
+      if (movingOn !== count || !due() || game.n !== count.n) { clearInterval(count.timer); return; }
+      if (els.confirmDialog.open) return; // deciding whether to end the game
+      count.left--;
+      if (count.left > 0) els.nextBtn.textContent = `Next turn (${count.left})`;
+      else { clearInterval(count.timer); nextTurn(); }
+    }, 1000);
+  }
+  els.nextBtn.textContent = `Next turn (${movingOn.left})`;
+}
+
 function nextTurn() {
   const game = state.game;
+  turnStarted = Date.now();
   if (isGameOver()) { finishGame(); return; }
   if (game.mode === 'timeline') {
     do {
