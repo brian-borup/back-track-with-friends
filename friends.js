@@ -33,6 +33,7 @@ const fr = {
   leaveBtn: $('#leaveBtn'),
   gameCard: $('#gameCard'),
   yearsCard: $('#yearsCard'),
+  soundBtns: $$('.sound-btn'),
   roomNote: $('#roomNote'),
   offline: $('#offline'),
 };
@@ -50,7 +51,7 @@ const savedRoom = () => {
 const forgetRoom = () => { try { localStorage.removeItem(ROOM_KEY); } catch { /* storage unavailable */ } };
 function rememberRoom() {
   try {
-    localStorage.setItem(ROOM_KEY, JSON.stringify({ code: room.code, name: room.name, at: Date.now() }));
+    localStorage.setItem(ROOM_KEY, JSON.stringify({ code: room.code, name: room.name, sound: room.sound, at: Date.now() }));
   } catch { /* storage unavailable: just no going back after closing the app */ }
 }
 
@@ -88,8 +89,16 @@ function myName() {
 }
 
 function enter(code, uid, name, host) {
+  const saved = savedRoom();
   room = {
     code, uid, name, host, players: [], hostName: '', draft: null, sent: 0, last: '', screen: '', stop: [],
+    // Whether this phone plays the music too, the clip it's playing, and which
+    // song it last asked for the clips on.
+    sound: !host && !!saved && saved.code === code && !!saved.sound,
+    clip: '',
+    asked: null,
+    // On the host's phone: whether anyone has asked.
+    clips: host && !!(state.game && state.game.clips),
   };
   rememberRoom();
   if (!host) state = { ...state, game: null };
@@ -220,7 +229,8 @@ function publishSoon() {
 }
 
 // The game as the other phones may see it: nothing about the mystery song or
-// anyone's guess until the reveal.
+// anyone's guess until the reveal. The one exception is the address of its clip,
+// which doesn't name it, and is only shared once someone wants to hear it.
 function sharedGame(game) {
   const { deck, slot, guesses, current, room: code, ...rest } = game;
   const revealed = game.phase === 'reveal';
@@ -235,6 +245,7 @@ function sharedGame(game) {
     guesses: revealed ? guesses : null,
     done: game.players.map((_, i) => i).filter((i) => typeof guesses[i] === 'number'),
     deckLeft: deck.length,
+    clip: (game.clips && !game.over && (ready.get(current) || {}).preview) || '',
     art, // so eight phones don't each have to ask Apple
   };
 }
@@ -248,8 +259,13 @@ function onRoom(node) {
     .map(([id, p]) => ({ id, name: p.name, joined: p.joined }))
     .sort((a, b) => (b.id === node.host) - (a.id === node.host) || a.joined - b.joined);
   room.hostName = (room.players.find((p) => p.id === node.host) || {}).name || 'the host';
-  if (room.host) hostUpdate(node.moves || {});
-  else guestUpdate(node.game);
+  if (room.host) {
+    shareClipsIfAsked(node.moves || {});
+    hostUpdate(node.moves || {});
+  } else {
+    guestUpdate(node.game);
+    if (room) askForClips();
+  }
   if (room && !els.setupScreen.hidden) renderSetup();
 }
 
@@ -294,11 +310,12 @@ function guestUpdate(text) {
   if (!text) {
     state.game = null;
     room.screen = '';
+    playShared('');
     show(els.setupScreen);
     renderSetup();
     return;
   }
-  const { art, deckLeft, ...game } = JSON.parse(text);
+  const { art, deckLeft, clip, ...game } = JSON.parse(text);
   if (game.songList !== SONG_LIST) {
     closeRoom('Your phones have different versions of the game. Close the app on both, open it again, and rejoin.');
     return;
@@ -309,6 +326,7 @@ function guestUpdate(text) {
   state.game = { ...game, deck: { length: deckLeft }, slot: sameSong ? before.slot : null, guesses: game.guesses || [] };
   if (!before || before.n !== game.n) { room.draft = null; els.art.hidden = true; }
 
+  playShared(clip || '');
   if (game.over) {
     if (room.screen !== 'win') renderWin();
     room.screen = 'win';
@@ -319,6 +337,74 @@ function guestUpdate(text) {
   room.screen = 'play';
   renderPlay();
   if (game.phase === 'reveal' && covers.get(game.current)) showArt(covers.get(game.current));
+}
+
+// ---- Hearing the music on other phones ----
+// For friends who aren't in the same room as the host. It's off to begin with,
+// because phones side by side never play quite in time.
+
+// Song numbers start from the time, so an answer to song 0 can only mean this.
+const WANTS_CLIPS = { n: 0, slot: 1 };
+
+function askForClips() {
+  const { game } = state;
+  if (!room.sound || (game && (game.clips || game.over))) return;
+  // It's sent the same way as an answer, so don't replace one still on its way.
+  if (game && room.sent === game.n && game.phase === 'guess' && !game.done.includes(mySeat())) return;
+  const n = game ? game.n : 0;
+  if (room.asked === n) return;
+  room.asked = n;
+  net.move(room.code, room.uid, WANTS_CLIPS).catch((e) => { console.error(e); if (room) room.asked = null; });
+}
+
+function shareClipsIfAsked(moves) {
+  if (Object.values(moves).some((m) => m.n === WANTS_CLIPS.n)) room.clips = true;
+  if (!room.clips || !state.game || state.game.clips) return;
+  state.game.clips = true;
+  save();
+}
+
+// Play the clip the host is playing, or stop for ''.
+function playShared(url) {
+  room.shared = url;
+  const clip = room.sound ? url : '';
+  if (clip === room.clip) return;
+  room.clip = clip;
+  if (!clip) { stopAudio(); return; }
+  els.playerNote.textContent = '';
+  els.audio.src = clip;
+  els.audio.play().catch((e) => {
+    // Being replaced by the next song isn't a problem.
+    if (e.name !== 'AbortError') els.playerNote.textContent = 'Tap play to hear the song.';
+  });
+}
+
+function sharedClipFailed() {
+  els.playBtn.classList.remove('playing');
+  els.record.classList.remove('playing');
+  els.playerNote.textContent = 'Couldn\'t play this song here. The next one should work.';
+}
+
+for (const b of fr.soundBtns) {
+  b.addEventListener('click', () => {
+    room.sound = !room.sound;
+    room.asked = null;
+    rememberRoom();
+    if (room.sound) unlockAudio();
+    playShared(room.shared || '');
+    if (!room.sound) stopAudio();
+    askForClips();
+    renderSoundButtons();
+    if (state.game && !state.game.over) renderPlay();
+  });
+}
+
+function renderSoundButtons() {
+  for (const b of fr.soundBtns) {
+    b.hidden = !room || room.host;
+    b.textContent = room && room.sound ? 'Stop playing music on this phone' : 'Play the music on this phone too';
+    b.setAttribute('aria-pressed', String(!!room && room.sound));
+  }
 }
 
 // ---- Playing ----
@@ -399,6 +485,8 @@ function renderFriendsSetup() {
   els.startBtn.hidden = many && !(room && room.host);
   for (const b of [fr.createBtn, fr.joinForm.querySelector('button'), fr.rejoinBtn]) b.disabled = busy;
 
+  renderSoundButtons();
+
   const back = savedRoom();
   fr.rejoinBtn.hidden = !!room || !back || !!invited;
   if (back) fr.rejoinBtn.textContent = `Go back to game ${back.code}`;
@@ -414,9 +502,10 @@ function renderFriendsSetup() {
     li.textContent = p.id === room.uid ? `${p.name} (you)` : p.name;
     return li;
   }));
-  fr.lobbyNote.textContent = !room.host ? `Waiting for ${room.hostName} to start the game.`
+  fr.lobbyNote.textContent = !room.host
+    ? (room.sound ? `The music will play on this phone too. Waiting for ${room.hostName} to start.` : `Waiting for ${room.hostName} to start the game.`)
     : room.players.length < 2 ? 'Friends can scan this, or open the app and type the code.'
-      : 'The music plays on this phone. Start when everyone\'s here.';
+      : 'The music plays on this phone. Anyone who isn\'t with you can turn it on for theirs.';
   fr.leaveBtn.textContent = room.host ? 'Cancel game' : 'Leave game';
   if (room.host && room.players.length < 2) els.startBtn.disabled = true;
 }

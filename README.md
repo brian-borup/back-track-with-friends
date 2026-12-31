@@ -1,6 +1,6 @@
 # Back Track with friends
 
-A version of [Back Track](https://github.com/brian-borup/back-track) for playing one game across several phones. One person creates a game, everyone else joins with its code, and the music plays on that person's phone. It can still be played on a single phone.
+A version of [Back Track](https://github.com/brian-borup/back-track) for playing one game across several phones. One person creates a game, everyone else joins with its code, and the music plays on that person's phone. Anyone who isn't in the same room can turn it on for their own phone too. It can still be played on a single phone.
 
 A Progressive Web App musical party game: a chart topper plays and everyone guesses what year it came out.
 

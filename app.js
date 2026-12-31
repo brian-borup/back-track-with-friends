@@ -299,6 +299,7 @@ function showArt(src) {
 
 els.playBtn.addEventListener('click', () => {
   const audio = els.audio;
+  if (room && !room.host && !room.clip) return; // the host's phone hasn't sent the song yet
   if (!audio.getAttribute('src')) { skips = 0; loadCurrentSong(); return; }
   if (audio.paused) audio.play().catch(() => { els.playerNote.textContent = 'Tap play again to start the music.'; });
   else audio.pause();
@@ -319,7 +320,9 @@ els.audio.addEventListener('loadedmetadata', () => { skips = 0; });
 // The clip itself is broken or missing.
 els.audio.addEventListener('error', () => {
   const src = els.audio.getAttribute('src');
-  if (src && src !== SILENCE) skipSong();
+  if (!src || src === SILENCE) return;
+  if (room && !room.host) sharedClipFailed(); // only the host's phone can swap songs
+  else skipSong();
 });
 els.audio.addEventListener('pause', () => {
   els.playBtn.classList.remove('playing');
@@ -517,6 +520,7 @@ function startGame() {
     game.room = room.code;
     // Count from the time, so answers to an earlier game's songs never match.
     game.n = Date.now();
+    game.clips = room.clips;
     room.draft = null;
     room.screen = 'play';
   }
@@ -587,7 +591,7 @@ function renderPlay() {
 
   // In a shared game each phone only answers for its own player, and the
   // host's phone, which plays the music, moves everyone on.
-  els.player.hidden = !!room && !room.host;
+  els.player.hidden = !!room && !room.host && !room.sound;
   els.lockBtn.hidden = revealed || (!!room && !myMove());
   els.lockBtn.disabled = !readyToLock(game);
   els.nextBtn.hidden = !revealed || (!!room && !room.host);
